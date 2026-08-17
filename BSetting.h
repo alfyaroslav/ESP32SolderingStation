@@ -139,14 +139,41 @@ const byte PreHeatTime = 5;          // время преднагрева НИ �
 // ожидаемые значения для псевдо-кнопок (по умолчанию для китайской клавиатуры)
 #ifdef UseButtons
 
-#define SetUP 145      //353
-#define SetDOWN 331    //711
-#define SetRIGHT 508  // 
-#define SetLEFT 0     //569
-#define SetSELECT 744 //4ё
+  #if defined(__AVR__)
 
-#define ButtonsPin A0    // пин подключения аналоговой клавиатуры
-#define A_POSSIBLE_ABERRATION 10 // допустимое отклонение analogRead от ожидаемого значения, при котором псевдо кнопка считается нажатой
+    #define SetUP 145      //353
+    #define SetDOWN 331    //711
+    #define SetRIGHT 508  // 
+    #define SetLEFT 0     //569
+    #define SetSELECT 744 //4ё
+
+    #define ButtonsPin A0    // пин подключения аналоговой клавиатуры
+    #define A_POSSIBLE_ABERRATION 10 // допустимое отклонение analogRead от ожидаемого значения, при котором псевдо кнопка считается нажатой
+
+  #elif defined(ESP8266) || defined(ESP32)
+    // ESP32/ESP8266: аналоговая клавиатура 12-битный АЦП
+    //
+    // 1) Пин из группы ADC1 (GPIO1-10) ESP32S3 не конфликтует с Wi-Fi
+    // 2) analogRead() на ESP32 возвращает 12 бит (0-4095), а не 10 бит (0-1023) как на AVR
+    // 3) Показания усредняются по нескольким выборкам - подавляет шум АЦП ESP32
+    // 4) Пороги заданы ДИАПАЗОНОМ (MIN..MAX), а не точным числом +/- маленький допуск
+
+    #define ButtonsPin 9     // ADC1
+    #define BUTTON_SAMPLES 8  // сколько выборок усреднять на одно измерение
+
+    // временно включите show_diagnostics_com_buttons, выведите в Serial усреднённое
+    // analogRead(ButtonsPin) для каждой кнопки, затем впишите диапазоны с запасом +/-30..50
+    #define SetUP_MIN      0
+    #define SetUP_MAX      150
+    #define SetDOWN_MIN    600
+    #define SetDOWN_MAX    900
+    #define SetRIGHT_MIN  1300
+    #define SetRIGHT_MAX  1600
+    #define SetLEFT_MIN   2100
+    #define SetLEFT_MAX   2400
+    #define SetSELECT_MIN 3600
+    #define SetSELECT_MAX 4095
+  #endif
 
 #endif
 //------------------------------------------------------

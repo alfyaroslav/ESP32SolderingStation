@@ -342,6 +342,7 @@ volatile bool DimmingDetected_buf2 = false;
 // Cекция для кнопок----------------------------------------------------------
 
 #ifdef UseButtons
+  #if defined(__AVR__)
           //#define A_PINS_BASE 100 // номер с которого начинается нумерация наших "псевдо-кнопок".
           #define PIN_RIGHT 100
           #define PIN_UP 101
@@ -380,7 +381,24 @@ volatile bool DimmingDetected_buf2 = false;
          // int cancelSwitchPin = PIN_LEFT;
           int okSwitchPin = PIN_SELECT;
 
-          
+  #elif defined(ESP8266) || defined(ESP32)
+          // --- ESP32/ESP8266: одна аналоговая клавиатура на одном GPIO, исправленная схема ---
+
+          // Усреднённое чтение аналогового пина - подавляет шум АЦП ESP32.
+          int oversampledAnalogRead(byte pin, byte samples){
+            long sum = 0;
+            for (byte i = 0; i < samples; i++){
+              sum += analogRead(pin);
+              delayMicroseconds(150);
+            }
+            return sum / samples;
+          }
+
+          // Проверка попадания значения в калиброванный диапазон кнопки.
+          bool inWindow(int value, int lo, int hi){
+            return (value >= lo && value <= hi);
+          }
+  #endif
 #endif
 
 // секция переменных для дисплея---------------------------------------------
@@ -1114,12 +1132,27 @@ void LcdPrintTimer(){  // Print Timer on the screen, without waiting for update
 #ifdef UseButtons
 void ButtonsReadState(){
  //Считываем состояние кнопок управления для резистивной клавиатуры
+  #if defined(__AVR__)
   upSwitchState = digitalReadA(upSwitchPin);
   downSwitchState = digitalReadA(downSwitchPin);
   rightSwitchState = digitalReadA(rightSwitchPin);
     leftSwitchState = digitalReadA(leftSwitchPin);
    // cancelSwitchState = digitalReadA(cancelSwitchPin);
     okSwitchState = digitalReadA(okSwitchPin);
+  #elif defined(ESP8266) || defined(ESP32)
+  int btnValue = oversampledAnalogRead(ButtonsPin, BUTTON_SAMPLES);
+
+  #ifdef show_diagnostics_com_buttons
+    Serial.print("BTN_RAW: ");
+    Serial.println(btnValue);
+  #endif
+
+  upSwitchState     = inWindow(btnValue, SetUP_MIN,     SetUP_MAX);
+  downSwitchState   = inWindow(btnValue, SetDOWN_MIN,   SetDOWN_MAX);
+  rightSwitchState  = inWindow(btnValue, SetRIGHT_MIN,  SetRIGHT_MAX);
+  leftSwitchState   = inWindow(btnValue, SetLEFT_MIN,   SetLEFT_MAX);
+  okSwitchState     = inWindow(btnValue, SetSELECT_MIN, SetSELECT_MAX);
+  #endif
 
      if (upSwitchState == HIGH && ( millis() - ms_button)>250)//if UP switch is pressed go Run manual heat
           {
@@ -1440,6 +1473,14 @@ void setup()
   //pinMode(cancelSwitchPin, INPUT_PULLUP); // подключен подтягивающий резистор
   pinMode(RelayPin1, OUTPUT);
   pinMode(RelayPin2, OUTPUT);
+
+  #ifdef UseButtons
+    #if defined(ESP32)
+      analogReadResolution(12);        // явно фиксируем 12-битный АЦП (0-4095)
+      analogSetAttenuation(ADC_11db);  // полный диапазон входа 0-3.3В
+      pinMode(ButtonsPin, INPUT);
+    #endif
+  #endif
   
   #if defined(ESP8266) || defined(ESP32)  
     pinMode(ZCC_PIN, INPUT);
